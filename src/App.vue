@@ -6,18 +6,18 @@
           <span class="title-icon">🎨</span>
           AI 在线白板
         </h1>
+        <!-- 添加协作状态组件 -->
+        <CollaborationStatus />
       </div>
       <div class="header-right">
         <div class="user-info">
           <span class="user-avatar">👤</span>
-          <span class="user-name">访客用户</span>
+          <span class="user-name">{{ currentUserName }}</span>
         </div>
       </div>
     </header>
 
-    <!-- 工具栏 -->
     <Toolbar />
-
     <!-- 白板主区域 -->
     <main class="app-main">
       <WhiteBoard />
@@ -26,8 +26,55 @@
 </template>
 
 <script setup lang="ts">
+import { onMounted, computed, watch } from 'vue'
 import WhiteBoard from '@/components/whiteboard/WhiteBoard.vue'
 import Toolbar from '@/components/whiteboard/Toolbar.vue'
+import CollaborationStatus from '@/components/collaboration/CollaborationStatus.vue'
+import { useCollaborationStore } from '@/stores/collaboration'
+
+const collaborationStore = useCollaborationStore()
+
+const currentUserName = computed(() => {
+  console.log('计算 currentUserName:', {
+    localUser: collaborationStore.localUser,
+    currentUser: collaborationStore.currentUser,
+    users: collaborationStore.users.map((u) => ({ id: u.socketId, name: u.userName })),
+  })
+  return collaborationStore.currentUser?.userName || '访客'
+})
+
+// 监听 store 变化
+watch(
+  () => collaborationStore.localUser,
+  (newVal) => {
+    console.log('localUser 变化:', newVal)
+  },
+  { deep: true, immediate: true },
+)
+
+watch(
+  () => collaborationStore.currentUser,
+  (newVal) => {
+    console.log('currentUser 变化:', newVal)
+  },
+  { deep: true, immediate: true },
+)
+
+watch(
+  () => collaborationStore.users,
+  (newVal) => {
+    console.log(
+      'users 列表变化:',
+      newVal.map((u) => ({ id: u.socketId, name: u.userName })),
+    )
+  },
+  { deep: true },
+)
+
+onMounted(() => {
+  console.log('App mounted, 开始连接服务器')
+  collaborationStore.connect()
+})
 </script>
 
 <style>
@@ -127,5 +174,11 @@ body {
   padding: 20px;
   background: #f8f9fa;
   overflow: hidden;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 20px;
 }
 </style>

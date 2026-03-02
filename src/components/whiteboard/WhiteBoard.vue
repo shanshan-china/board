@@ -23,6 +23,10 @@ import { useWhiteboardStore } from '@/stores/whiteboard'
 import { getStroke } from 'perfect-freehand'
 import { v4 as uuidv4 } from 'uuid'
 import { isPointNearPath, isPointInRect, getPathBounds, rectIntersect } from '@/types'
+import { useCollaborationStore } from '@/stores/collaboration'
+
+// 获取协作状态
+const collaborationStore = useCollaborationStore()
 
 // Props定义
 const props = defineProps<{
@@ -425,21 +429,26 @@ const handleMouseUp = (e?: MouseEvent) => {
   // 选择工具
   if (store.currentTool === 'select') {
     if (isDraggingSelected.value) {
-      // 完成拖动，批量更新到store（只生成一次历史记录）
+      // 完成拖动，批量更新到store
       const updates = Array.from(selectedElements.value).map((id) => {
         const element = store.elements.find((el) => el.id === id)
         return { id, points: element?.points || [] }
       })
-      store.batchUpdateElements(updates)
-    } else if (isSelecting.value && selectionStart.value && selectionEnd.value) {
-      // 完成框选
-      const selected = findElementsInRect(selectionStart.value, selectionEnd.value)
 
-      if (isCtrlPressed) {
-        selected.forEach((id) => selectedElements.value.add(id))
-      } else {
-        selectedElements.value = new Set(selected)
+      // 本地批量更新
+      store.batchUpdateElements(updates)
+
+      // ✨ 优化：使用批量发送替代循环发送
+      if (updates.length > 0) {
+        collaborationStore.sendBatchUpdate(updates)
       }
+    } else if (isSelecting.value && selectionStart.value && selectionEnd.value) {
+      // 框选完成，选中元素已经在mousemove中处理
+      // 这里不需要额外操作，只需要重置状态
+      console.log('框选完成，选中了', selectedElements.value.size, '个元素')
+    } else if (!isCtrlPressed) {
+      // 点击空白处取消选择
+      selectedElements.value.clear()
     }
 
     // 重置状态
@@ -456,19 +465,36 @@ const handleMouseUp = (e?: MouseEvent) => {
   // 画笔和橡皮擦
   if (isDrawing.value) {
     if (store.currentTool === 'pen' && currentPoints.value.length > 1) {
-      store.addElement({
+      const newElement = {
         id: currentPathId.value,
-        type: 'pen',
+        type: 'pen' as const,
         points: [...currentPoints.value],
         color: store.currentColor,
         strokeWidth: store.strokeWidth,
         createdAt: Date.now(),
-        createdBy: 'local-user',
+        createdBy: collaborationStore.currentUserId || 'local-user', // 使用真实的用户ID
+      }
+
+      // 添加到本地 store
+      store.addElement(newElement)
+
+      // 发送到其他用户
+      collaborationStore.sendOperation({
+        type: 'add',
+        element: newElement,
       })
     } else if (store.currentTool === 'eraser' && currentPoints.value.length > 1) {
       const elementsToDelete = findElementsInEraserPath(currentPoints.value)
       if (elementsToDelete.length > 0) {
+        // 本地删除
         store.batchDeleteElements(elementsToDelete)
+
+        // 发送到其他用户
+        collaborationStore.sendOperation({
+          type: 'batchDelete',
+          ids: elementsToDelete,
+        })
+
         // 同时从选中状态中移除
         elementsToDelete.forEach((id) => selectedElements.value.delete(id))
       }
@@ -509,7 +535,17 @@ const handleMouseLeave = () => {
 const handleKeyDown = (e: KeyboardEvent) => {
   // 删除
   if ((e.key === 'Delete' || e.key === 'Backspace') && selectedElements.value.size > 0) {
-    store.batchDeleteElements(Array.from(selectedElements.value))
+    const idsToDelete = Array.from(selectedElements.value)
+
+    // 本地删除
+    store.batchDeleteElements(idsToDelete)
+
+    // 发送到其他用户
+    collaborationStore.sendOperation({
+      type: 'batchDelete',
+      ids: idsToDelete,
+    })
+
     selectedElements.value.clear()
     drawElements()
     e.preventDefault()
@@ -517,14 +553,28 @@ const handleKeyDown = (e: KeyboardEvent) => {
 
   // 撤销
   if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+    // 本地执行撤销
     store.undo()
+
+    // 发送撤销操作到协作服务
+    collaborationStore.sendOperation({
+      type: 'undo',
+    })
+
     nextTick(() => drawElements())
     e.preventDefault()
   }
 
   // 重做
   if ((e.ctrlKey || e.metaKey) && e.key === 'y') {
+    // 本地执行重做
     store.redo()
+
+    // 发送重做操作到协作服务
+    collaborationStore.sendOperation({
+      type: 'redo',
+    })
+
     nextTick(() => drawElements())
     e.preventDefault()
   }
@@ -596,6 +646,11 @@ onMounted(() => {
 
     window.addEventListener('resize', handleResize)
     window.addEventListener('keydown', handleKeyDown)
+
+    // ✨ 使用 setOnRemoteOperation 替代 $onAction
+    collaborationStore.setOnRemoteOperation(() => {
+      nextTick(() => drawElements())
+    })
 
     drawElements()
 
