@@ -1,4 +1,4 @@
-// server.js - 完整修复版（支持客户端自定义用户名）
+// server.js
 import { Server } from 'socket.io'
 import http from 'http'
 import fs from 'fs'

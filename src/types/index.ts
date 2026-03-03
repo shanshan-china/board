@@ -1,20 +1,88 @@
 // 白板元素的类型
-export type ElementType = 'pen' | 'eraser' | 'rectangle' | 'circle' | 'text'
+export type ElementType =
+  | 'pen'
+  | 'eraser'
+  | 'rectangle'
+  | 'circle'
+  | 'triangle'
+  | 'arrow'
+  | 'line'
+  | 'star'
+  | 'diamond'
+  | 'text'
+
+// 图形元素的特定属性
+export interface ShapeAttributes {
+  x: number
+  y: number
+  width: number
+  height: number
+  rotation?: number // 旋转角度（可选）
+  fill?: string // 填充颜色（可选）
+}
 
 // 白板元素的基础接口
 export interface WhiteboardElement {
   id: string
   type: ElementType
-  points?: number[][] // 笔迹的点坐标
-  x?: number // 图形位置
-  y?: number
-  width?: number
-  height?: number
-  text?: string // 文字内容
   color: string
   strokeWidth: number
   createdAt: number
   createdBy: string
+
+  // 笔迹元素特有的属性
+  points?: number[][] // 笔迹的点坐标
+
+  // 图形元素特有的属性（使用交叉类型或可选属性）
+  x?: number
+  y?: number
+  width?: number
+  height?: number
+  rotation?: number
+  fill?: string
+
+  // 文字元素特有的属性
+  text?: string // 文字内容
+}
+
+// 为了更好的类型提示，可以创建具体的类型
+export interface PenElement extends WhiteboardElement {
+  type: 'pen'
+  points: number[][]
+}
+
+export interface ShapeElement extends WhiteboardElement {
+  type: Exclude<ElementType, 'pen' | 'eraser' | 'text'>
+  x: number
+  y: number
+  width: number
+  height: number
+  rotation?: number
+  fill?: string
+}
+
+export interface TextElement extends WhiteboardElement {
+  type: 'text'
+  x: number
+  y: number
+  text: string
+  fontSize?: number
+  fontFamily?: string
+}
+
+// 类型守卫函数
+export function isPenElement(element: WhiteboardElement): element is PenElement {
+  return element.type === 'pen'
+}
+
+export function isShapeElement(element: WhiteboardElement): element is ShapeElement {
+  return ['rectangle', 'circle', 'triangle', 'arrow', 'line', 'star', 'diamond'].includes(
+    element.type,
+  )
+}
+
+export function isTextElement(element: WhiteboardElement): element is TextElement {
+  return element.type === 'text'
 }
 
 // 用户信息

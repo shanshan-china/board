@@ -33,7 +33,7 @@ export const useWhiteboardStore = defineStore('whiteboard', () => {
   const elements = ref<WhiteboardElement[]>([])
 
   // 当前选中的工具
-  const currentTool = ref<'pen' | 'eraser' | 'select'>('pen')
+  const currentTool = ref<'pen' | 'eraser' | 'select' | 'shape'>('pen')
 
   // 当前颜色
   const currentColor = ref('#000000')
